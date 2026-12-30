@@ -14,6 +14,12 @@ export function toNumberAmount(value: unknown): number {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
+export function getSavingsBalance(transactions: Transaction[], excludedTransactionId?: string): number {
+  return transactions
+    .filter((transaction) => transaction.type === 'savings' && transaction.id !== excludedTransactionId)
+    .reduce((balance, transaction) => balance + toNumberAmount(transaction.amount), 0)
+}
+
 export function buildClassificationTotals(transactions: Transaction[]): ClassificationTotals {
   return transactions.reduce<ClassificationTotals>(
     (totals, transaction) => {

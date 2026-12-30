@@ -11,14 +11,13 @@ import {
   transactionTypes,
   expenseClassifications,
   baseCategories as categories,
-  baseCategoryValues as BASE_CATEGORY_VALUES,
-  categoriesByType as CATEGORIES_BY_TYPE,
   defaultClassificationByType as DEFAULT_CLASSIFICATION,
   CUSTOM_CATEGORY_VALUE
 } from '@/lib/constants/finance'
 import { authFetch } from '@/services/api-client'
-import { formatDateInput, getDateMonth, getDateSortValue, getDateYear } from '@/lib/utils/dates'
+import { formatDateInput } from '@/lib/utils/dates'
 import { getCategoryLabel } from '@/lib/utils/transaction-labels'
+import { filterAndSortTransactions, getTransactionListOptions, getVisibleCategories } from '@/lib/utils/transaction-list'
 
 type DeleteDialogState = {
   open: boolean
@@ -117,7 +116,6 @@ export default function TransactionsPage() {
     setLoadingSaving(true)
 
     try {
-      const token = localStorage.getItem('token')
       const url = editingTransaction ? `/api/transactions/${editingTransaction.id}` : '/api/transactions'
       const method = editingTransaction ? 'PUT' : 'POST'
 
@@ -127,11 +125,10 @@ export default function TransactionsPage() {
           ? -Math.abs(parsedAmount)
           : Math.abs(parsedAmount)
 
-      const res = await fetch(url, {
+      const res = await authFetch(url, {
         method,
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           ...formData,
@@ -188,11 +185,7 @@ export default function TransactionsPage() {
     setDeleteDialog({ open: false, mode: null, transaction: null, genre: null })
 
     try {
-      const token = localStorage.getItem('token')
-      const res = await fetch(`/api/transactions/${id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
+      const res = await authFetch(`/api/transactions/${id}`, { method: 'DELETE' })
 
       if (res.ok) {
         fetchTransactions()
@@ -216,26 +209,11 @@ export default function TransactionsPage() {
     setFormError('')
   }
 
-  // Savings is always locked to poupanca. Custom genres are isolated by transaction type.
-  const getVisibleCategories = (type: TransactionType) => {
-    if (type === 'savings') return [{ value: 'poupanca', label: 'Poupança' }]
-    const allowed = CATEGORIES_BY_TYPE[type] ?? []
-    const filtered = categories.filter((cat) => allowed.includes(cat.value))
-    const custom = customGenresByType[type].map((genre) => ({ value: genre, label: getCategoryLabel(genre) }))
-    return [...filtered, ...custom]
-  }
-
   const handleTypeChange = (newType: TransactionType) => {
     const newClassification = DEFAULT_CLASSIFICATION[newType]
-    const visibleCats = getVisibleCategories(newType)
+    const visibleCats = getVisibleCategories(newType, customGenresByType)
     const newCategory = visibleCats[0]?.value ?? 'outros'
     setFormData({ ...formData, type: newType, classification: newClassification, category: newCategory })
-  }
-
-  const getTypeOrder = (type: Transaction['type']) => {
-    if (type === 'income') return 0
-    if (type === 'expense') return 1
-    return 2
   }
 
   const getSortIndicator = (column: 'date' | 'amount' | 'type' | 'category') => {
@@ -254,95 +232,25 @@ export default function TransactionsPage() {
     setSortDirection(column === 'date' ? 'desc' : 'asc')
   }
 
-  const customGenres = Array.from(
-    new Set(
-      transactions
-        .map((transaction) => transaction.category)
-        .filter((category) => category && !BASE_CATEGORY_VALUES.has(category))
-    )
-  ).sort((a, b) => getCategoryLabel(a).localeCompare(getCategoryLabel(b), 'pt-BR'))
-
-  const customGenresByType = {
-    income: Array.from(
-      new Set(
-        transactions
-          .filter((transaction) => transaction.type === 'income')
-          .map((transaction) => transaction.category)
-          .filter((category) => category && !BASE_CATEGORY_VALUES.has(category))
-      )
-    ).sort((a, b) => getCategoryLabel(a).localeCompare(getCategoryLabel(b), 'pt-BR')),
-    expense: Array.from(
-      new Set(
-        transactions
-          .filter((transaction) => transaction.type === 'expense')
-          .map((transaction) => transaction.category)
-          .filter((category) => category && !BASE_CATEGORY_VALUES.has(category))
-      )
-    ).sort((a, b) => getCategoryLabel(a).localeCompare(getCategoryLabel(b), 'pt-BR')),
-    savings: [] as string[]
-  }
-
-  const yearOptions = Array.from(
-    new Set(
-      transactions.map((transaction) => getDateYear(transaction.date))
-    )
-  ).sort((a, b) => (a > b ? -1 : 1))
-
-  const monthOptions = Array.from(
-    new Set(
-      transactions
-        .filter((transaction) => {
-          if (filterYear === 'all') return true
-          return getDateYear(transaction.date) === filterYear
-        })
-        .map((transaction) => getDateMonth(transaction.date))
-    )
-  ).sort((a, b) => Number(a) - Number(b))
-
-  const genreOptions = Array.from(
-    new Set(
-      transactions
-        .filter((t) => filterType === 'all' || t.type === filterType)
-        .map((t) => t.category)
-    )
-  ).sort((a, b) =>
-    getCategoryLabel(a).localeCompare(getCategoryLabel(b), 'pt-BR')
+  const {
+    customGenres,
+    customGenresByType,
+    yearOptions,
+    monthOptions,
+    genreOptions
+  } = getTransactionListOptions(transactions, filterType, filterYear)
+  const sortedTransactions = filterAndSortTransactions(
+    transactions,
+    {
+      type: filterType,
+      period: filterPeriod,
+      year: filterYear,
+      month: filterMonth,
+      category: filterCategory
+    },
+    sortBy,
+    sortDirection
   )
-
-  const filteredTransactions = transactions.filter((transaction) => {
-    if (filterType !== 'all' && transaction.type !== filterType) return false
-    if (filterCategory !== 'all' && transaction.category !== filterCategory) return false
-
-    const transactionYear = getDateYear(transaction.date)
-    const transactionMonth = getDateMonth(transaction.date)
-
-    if (filterPeriod === 'annual') {
-      if (filterYear !== 'all' && transactionYear !== filterYear) return false
-    }
-
-    if (filterPeriod === 'monthly') {
-      if (filterYear !== 'all' && transactionYear !== filterYear) return false
-      if (filterMonth !== 'all' && transactionMonth !== filterMonth) return false
-    }
-
-    return true
-  })
-
-  const sortedTransactions = [...filteredTransactions].sort((a, b) => {
-    let result = 0
-
-    if (sortBy === 'date') {
-      result = getDateSortValue(a.date) - getDateSortValue(b.date)
-    } else if (sortBy === 'amount') {
-      result = Number(a.amount) - Number(b.amount)
-    } else if (sortBy === 'type') {
-      result = getTypeOrder(a.type) - getTypeOrder(b.type)
-    } else {
-      result = getCategoryLabel(a.category).localeCompare(getCategoryLabel(b.category), 'pt-BR')
-    }
-
-    return sortDirection === 'asc' ? result : -result
-  })
 
   const clearFilters = () => {
     setFilterType('all')
@@ -368,10 +276,8 @@ export default function TransactionsPage() {
     setLoadingSaving(true)
 
     try {
-      const token = localStorage.getItem('token')
-      const res = await fetch(`/api/transactions?category=${encodeURIComponent(genreValue)}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+      const res = await authFetch(`/api/transactions?category=${encodeURIComponent(genreValue)}`, {
+        method: 'DELETE'
       })
 
       if (res.ok) {
@@ -498,7 +404,7 @@ export default function TransactionsPage() {
                         className="select-field"
                         required
                       >
-                        {getVisibleCategories(formData.type).map((category) => (
+                        {getVisibleCategories(formData.type, customGenresByType).map((category) => (
                           <option key={category.value} value={category.value}>{category.label}</option>
                         ))}
                         <option value={CUSTOM_CATEGORY_VALUE}>+ Adicionar novo gênero</option>

@@ -1,5 +1,6 @@
 import type { ReportPayload, Transaction } from '@/lib/types/finance'
 import { buildClassificationTotals, toNumberAmount } from '@/lib/utils/finance'
+import { parseDateInput } from '@/lib/utils/dates'
 
 export function buildGenreTotals(transactions: Transaction[]): Record<string, number> {
   return transactions.reduce<Record<string, number>>((totals, transaction) => {
@@ -15,7 +16,18 @@ export function listAvailableGenres(transactions: Transaction[]): string[] {
   )
 }
 
-export function summarizeTransactions(transactions: Transaction[]): Omit<ReportPayload, 'period' | 'transactions' | 'availableGenres'> {
+export function listAvailableYears(transactions: Transaction[]): number[] {
+  return Array.from(
+    new Set(
+      transactions
+        .map((transaction) => parseDateInput(transaction.date))
+        .filter((date) => Number.isFinite(date.getTime()))
+        .map((date) => date.getFullYear())
+    )
+  ).sort((a, b) => b - a)
+}
+
+export function summarizeTransactions(transactions: Transaction[]): Omit<ReportPayload, 'period' | 'transactions' | 'availableGenres' | 'availableYears'> {
   const income = transactions
     .filter((transaction) => transaction.type === 'income')
     .reduce((sum, transaction) => sum + toNumberAmount(transaction.amount), 0)

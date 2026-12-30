@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getUserById, verifyToken } from './auth'
 
-export function requireAuth(handler: (request: NextRequest, userId: string, context?: any) => Promise<NextResponse>) {
-  return async (request: NextRequest, context?: any) => {
+interface RouteContext {
+  params: Promise<Record<string, string>>
+}
+
+export function requireAuth<Context = RouteContext>(
+  handler: (request: NextRequest, userId: string, context: Context) => Promise<NextResponse>
+) {
+  return async (request: NextRequest, context: Context) => {
     try {
       const authHeader = request.headers.get('authorization')
       if (!authHeader || !authHeader.startsWith('Bearer ')) {

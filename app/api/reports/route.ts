@@ -3,8 +3,7 @@ import { getTransactionsByUserId } from '@/lib/auth'
 import { requireAuth } from '@/lib/middleware'
 import { resolveDateRange } from '@/lib/utils/date-range'
 import { parseDateInput } from '@/lib/utils/dates'
-import { listAvailableGenres, summarizeTransactions } from '@/lib/utils/reporting'
-import type { Transaction } from '@/lib/types/finance'
+import { listAvailableGenres, listAvailableYears, summarizeTransactions } from '@/lib/utils/reporting'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -18,7 +17,8 @@ export const GET = requireAuth(async (request: NextRequest, userId: string) => {
     const year = searchParams.get('year')
     const month = searchParams.get('month')
 
-    const transactions = (await getTransactionsByUserId(userId)) as Transaction[]
+    const transactions = await getTransactionsByUserId(userId)
+    const availableYears = listAvailableYears(transactions)
     const { startDate, endDate } = resolveDateRange(period, year, month)
 
     const periodTransactions = transactions.filter((t) => {
@@ -39,6 +39,7 @@ export const GET = requireAuth(async (request: NextRequest, userId: string) => {
       {
         period,
         ...summary,
+        availableYears,
         availableGenres,
         transactions: filteredTransactions
       },

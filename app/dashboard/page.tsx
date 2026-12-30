@@ -307,6 +307,10 @@ export default function DashboardPage() {
       .map((key) => ({ value: key, label: getCategoryLabel(key) }))
   ]
 
+  const yearOptions = Array.from(
+    new Set([new Date().getFullYear(), ...(report?.availableYears || [])])
+  ).sort((a, b) => b - a)
+
   const genreLabelMap = genreOptions.reduce((map, option) => {
     map[option.value] = option.label
     return map
@@ -529,7 +533,7 @@ export default function DashboardPage() {
                       onChange={(e) => setYear(e.target.value)}
                       className="select-field"
                     >
-                      {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i).map((y) => (
+                      {yearOptions.map((y) => (
                         <option key={y} value={y}>
                           {y}
                         </option>

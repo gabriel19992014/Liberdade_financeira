@@ -28,5 +28,6 @@ export interface ReportPayload {
   transactions: Transaction[]
   classificationTotals: ClassificationTotals
   genreTotals: Record<string, number>
+  availableYears: number[]
   availableGenres: string[]
 }

@@ -1,33 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/middleware'
 import { getTransactionsByUserId, saveTransactionsByUserId } from '@/lib/auth'
-import { toNumberAmount } from '@/lib/utils/finance'
+import { getSavingsBalance } from '@/lib/utils/finance'
 import type { Transaction } from '@/lib/types/finance'
 import { parseTransactionPayload } from '@/lib/schemas/finance'
 import { ZodError } from 'zod'
 
-interface RouteParams {
+interface RouteContext {
   params: Promise<{ id: string }>
 }
 
 // PUT /api/transactions/[id] - Update a transaction
-export const PUT = requireAuth(async (request: NextRequest, userId: string, context: any) => {
-  const params = (await context.params) as Awaited<RouteParams['params']>
+export const PUT = requireAuth<RouteContext>(async (request: NextRequest, userId: string, context) => {
+  const { id } = await context.params
   try {
     const body = await request.json()
     const { type, classification, category, amount, description, date } = parseTransactionPayload(body)
     const parsedAmount = amount
     const transactions = await getTransactionsByUserId(userId)
-    const transactionIndex = transactions.findIndex((t) => t.id === params.id)
+    const transactionIndex = transactions.findIndex((t) => t.id === id)
 
     if (transactionIndex === -1) {
       return NextResponse.json({ error: 'Transação não encontrada' }, { status: 404 })
     }
 
     if (type === 'savings') {
-      const currentSavings = transactions
-        .filter((t) => t.type === 'savings' && t.id !== params.id)
-        .reduce((sum, t) => sum + toNumberAmount(t.amount), 0)
+      const currentSavings = getSavingsBalance(transactions, id)
       if (currentSavings + parsedAmount < 0) {
         return NextResponse.json(
           { error: `Saldo insuficiente na poupança. Saldo atual: R$ ${currentSavings.toFixed(2).replace('.', ',')}` },
@@ -59,11 +57,11 @@ export const PUT = requireAuth(async (request: NextRequest, userId: string, cont
 })
 
 // DELETE /api/transactions/[id] - Delete a transaction
-export const DELETE = requireAuth(async (request: NextRequest, userId: string, context: any) => {
-  const params = (await context.params) as Awaited<RouteParams['params']>
+export const DELETE = requireAuth<RouteContext>(async (_request: NextRequest, userId: string, context) => {
+  const { id } = await context.params
   try {
     const transactions = await getTransactionsByUserId(userId)
-    const filteredTransactions = transactions.filter((t) => t.id !== params.id)
+    const filteredTransactions = transactions.filter((t) => t.id !== id)
 
     if (filteredTransactions.length === transactions.length) {
       return NextResponse.json({ error: 'Transação não encontrada' }, { status: 404 })

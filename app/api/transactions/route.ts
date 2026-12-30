@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto'
 import { requireAuth } from '@/lib/middleware'
 import { getTransactionsByUserId, saveTransactionsByUserId } from '@/lib/auth'
 import { reservedCategories } from '@/lib/constants/finance'
-import { toNumberAmount } from '@/lib/utils/finance'
+import { getSavingsBalance } from '@/lib/utils/finance'
 import { parseTransactionPayload } from '@/lib/schemas/finance'
 import { ZodError } from 'zod'
 
@@ -26,9 +26,7 @@ export const POST = requireAuth(async (request: NextRequest, userId: string) => 
 
     if (type === 'savings') {
       const transactions = await getTransactionsByUserId(userId)
-      const currentSavings = transactions
-        .filter((t) => t.type === 'savings')
-        .reduce((sum, t) => sum + toNumberAmount(t.amount), 0)
+      const currentSavings = getSavingsBalance(transactions)
       if (currentSavings + parsedAmount < 0) {
         return NextResponse.json(
           { error: `Saldo insuficiente na poupança. Saldo atual: R$ ${currentSavings.toFixed(2).replace('.', ',')}` },
