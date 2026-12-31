@@ -11,7 +11,7 @@ const amountSchema = z.preprocess(
     return Number.NaN
   },
   z
-    .number({ invalid_type_error: 'Valor inválido' })
+    .number({ error: 'Valor inválido' })
     .finite('Valor inválido')
     .refine((value) => value !== 0, 'Valor deve ser diferente de zero')
 )
@@ -19,7 +19,7 @@ const amountSchema = z.preprocess(
 const dateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data deve estar no formato YYYY-MM-DD')
-  .refine((value) => Number.isFinite(parseDateInput(value).getTime()), 'Data inválida')
+  .refine((value) => Number.isFinite(parseDateInput(value).getTime()), 'Informe uma data válida')
 
 const categorySchema = z
   .string()

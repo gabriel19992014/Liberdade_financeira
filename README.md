@@ -73,6 +73,7 @@ npm run dev
 npm run build
 npm run start
 npm run lint
+npm test
 ```
 
 ## Executar localmente
@@ -83,18 +84,21 @@ npm run lint
 npm install
 ```
 
-2. Criar ou ajustar arquivo `.env.local`
+2. Criar ou ajustar arquivo `.env.local` (não envie esse arquivo ao GitHub)
 
 ```bash
 JWT_SECRET=sua-chave-secreta
 SUPABASE_URL=https://seu-projeto.supabase.co
-# ou NEXT_PUBLIC_SUPABASE_URL (usado como fallback)
 SUPABASE_SERVICE_ROLE_KEY=sua-service-role-key
 ```
 
-> Sem `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`, o projeto usa fallback em arquivos JSON locais (apenas para desenvolvimento).
+> Sem a configuração do Supabase, o projeto usa arquivos JSON apenas em desenvolvimento. Em produção, a API falha explicitamente em vez de mostrar uma base vazia/local.
 
-3. Subir aplicação
+3. Na Vercel, abra **Project Settings → Environment Variables** e configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `JWT_SECRET` para os ambientes usados (Production e, se necessário, Preview/Development). Use a URL e a chave do mesmo projeto Supabase. A chave `SUPABASE_SERVICE_ROLE_KEY` é secreta: não use prefixo `NEXT_PUBLIC_`, não a coloque no código e não a envie ao GitHub. Depois, faça um novo deploy para as variáveis entrarem em vigor.
+
+   Mantenha o mesmo `JWT_SECRET` entre deploys para preservar sessões já emitidas. Se essa chave for trocada, os usuários precisarão fazer login novamente.
+
+4. Subir aplicação
 
 ```bash
 npm run dev
@@ -105,12 +109,13 @@ npm run dev
 1. Crie um projeto no Supabase.
 2. Abra SQL Editor.
 3. Execute o arquivo supabase/schema.sql.
-4. Copie SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY para a Vercel e para .env.local.
+4. Copie a URL e a chave de serviço do projeto Supabase para `.env.local` e para as variáveis de ambiente da Vercel. Confirme que as tabelas `public.users` e `public.transactions` estão nesse mesmo projeto.
+5. Ao atualizar uma instalação existente, execute novamente `supabase/schema.sql` para criar/atualizar a função transacional `replace_user_transactions`. Sem essa migração, a aplicação reportará erro ao salvar transações.
 
 ## Notas de arquitetura
 
 - Regras de negócio centralizadas em `lib/` — formatação, categorias e classificação não ficam espalhadas entre páginas e APIs.
 - Recuperação de senha usa pergunta de segurança cadastrada pelo próprio usuário; sem a resposta correta, não é possível redefinir a senha.
-- O projeto usa Supabase quando `SUPABASE_URL` (ou `NEXT_PUBLIC_SUPABASE_URL`) e `SUPABASE_SERVICE_ROLE_KEY` estão configurados; caso contrário, entra em modo fallback com JSON local.
+- O projeto usa Supabase quando `SUPABASE_URL` (ou `NEXT_PUBLIC_SUPABASE_URL`) e `SUPABASE_SERVICE_ROLE_KEY` estão configurados; o fallback JSON existe apenas para desenvolvimento local.
 - IDs de transações gerados com `crypto.randomUUID()` para garantir unicidade no banco.
 - Middleware valida o token JWT e a existência do usuário no banco a cada requisição autenticada — tokens de usuários excluídos retornam 401.

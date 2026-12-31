@@ -4,18 +4,17 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTheme } from '@/context/theme-provider'
 import { AppNav } from '@/components/AppNav'
+import { TransactionFormCard, type TransactionFormData } from '@/app/transactions/components/TransactionFormCard'
 import { TransactionsFiltersCard } from '@/app/transactions/components/TransactionsFiltersCard'
 import { TransactionsTableCard } from '@/app/transactions/components/TransactionsTableCard'
 import type { Transaction, TransactionType } from '@/lib/types/finance'
 import {
-  transactionTypes,
-  expenseClassifications,
   baseCategories as categories,
   defaultClassificationByType as DEFAULT_CLASSIFICATION,
   CUSTOM_CATEGORY_VALUE
 } from '@/lib/constants/finance'
 import { authFetch } from '@/services/api-client'
-import { formatDateInput } from '@/lib/utils/dates'
+import { formatDateInput, getDateMonth, getDateYear } from '@/lib/utils/dates'
 import { getCategoryLabel } from '@/lib/utils/transaction-labels'
 import { filterAndSortTransactions, getTransactionListOptions, getVisibleCategories } from '@/lib/utils/transaction-list'
 
@@ -46,7 +45,7 @@ export default function TransactionsPage() {
     transaction: null,
     genre: null
   })
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<TransactionFormData>({
     type: 'expense' as 'income' | 'expense' | 'savings',
     classification: 'passivo',
     category: 'alimentacao',
@@ -252,6 +251,34 @@ export default function TransactionsPage() {
     sortDirection
   )
 
+  const handleFilterTypeChange = (nextType: 'all' | 'income' | 'expense' | 'savings') => {
+    setFilterType(nextType)
+
+    if (
+      filterCategory !== 'all' &&
+      !transactions.some((transaction) =>
+        (nextType === 'all' || transaction.type === nextType) &&
+        transaction.category === filterCategory
+      )
+    ) {
+      setFilterCategory('all')
+    }
+  }
+
+  const handleFilterYearChange = (nextYear: string) => {
+    setFilterYear(nextYear)
+
+    if (
+      filterMonth !== 'all' &&
+      !transactions.some((transaction) =>
+        (nextYear === 'all' || getDateYear(transaction.date) === nextYear) &&
+        getDateMonth(transaction.date) === filterMonth
+      )
+    ) {
+      setFilterMonth('all')
+    }
+  }
+
   const clearFilters = () => {
     setFilterType('all')
     setFilterPeriod('all')
@@ -334,201 +361,35 @@ export default function TransactionsPage() {
           </div>
 
           {showForm && (
-            <div className="panel-card mb-6 p-6">
-              <h3 className="mb-4 text-lg font-semibold text-slate-900">
-                {editingTransaction ? 'Editar Transação' : 'Nova Transação'}
-              </h3>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {formError && (
-                  <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700">
-                    {formError}
-                  </div>
-                )}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700">Tipo</label>
-                    <select
-                      value={formData.type}
-                      onChange={(e) => handleTypeChange(e.target.value as 'income' | 'expense' | 'savings')}
-                      className="select-field"
-                      required
-                    >
-                      {transactionTypes.map((type) => (
-                        <option key={type.value} value={type.value}>{type.label}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {formData.type === 'expense' && (
-                    <div>
-                      <label className="block text-sm font-semibold text-slate-700">Classificação</label>
-                      <select
-                        value={formData.classification}
-                        onChange={(e) => setFormData({ ...formData, classification: e.target.value })}
-                        className="select-field"
-                      >
-                        {expenseClassifications.map((classification) => (
-                          <option key={classification.value} value={classification.value}>{classification.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  {formData.type === 'savings' && (
-                    <div>
-                      <label className="block text-sm font-semibold text-slate-700">Operação</label>
-                      <select
-                        value={formData.savingsOperation}
-                        onChange={(e) => setFormData({ ...formData, savingsOperation: e.target.value as 'deposit' | 'withdraw' })}
-                        className="select-field"
-                      >
-                        <option value="deposit">Adicionar saldo</option>
-                        <option value="withdraw">Retirada</option>
-                      </select>
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700">Gênero</label>
-                    {formData.type === 'savings' ? (
-                      <input
-                        type="text"
-                        value="Poupança"
-                        readOnly
-                        className="field cursor-not-allowed opacity-80"
-                      />
-                    ) : (
-                      <select
-                        value={formData.category}
-                        onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                        className="select-field"
-                        required
-                      >
-                        {getVisibleCategories(formData.type, customGenresByType).map((category) => (
-                          <option key={category.value} value={category.value}>{category.label}</option>
-                        ))}
-                        <option value={CUSTOM_CATEGORY_VALUE}>+ Adicionar novo gênero</option>
-                      </select>
-                    )}
-                  </div>
-
-                  {formData.category === CUSTOM_CATEGORY_VALUE && (
-                    <div>
-                      <label className="block text-sm font-semibold text-slate-700">Novo gênero</label>
-                      <input
-                        type="text"
-                        value={customCategory}
-                        onChange={(e) => setCustomCategory(e.target.value)}
-                        className="field"
-                        placeholder="Ex: Academia"
-                        required
-                      />
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700">Valor</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={formData.amount}
-                      onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                      className="field"
-                      required
-                    />
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <label className="block text-sm font-semibold text-slate-700">Descrição (opcional)</label>
-                    <input
-                      type="text"
-                      value={formData.description}
-                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                      className="field"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700">Data</label>
-                    <input
-                      type="date"
-                      value={formData.date}
-                      onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                      className="field"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="flex justify-end space-x-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowForm(false)
-                      setEditingTransaction(null)
-                    }}
-                    className="btn-secondary px-4 py-2"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="btn-primary px-4 py-2"
-                  >
-                    {saving ? 'Salvando...' : (editingTransaction ? 'Atualizar' : 'Salvar')}
-                  </button>
-                </div>
-
-                {customGenres.length > 0 && (
-                  <div className="border-t border-slate-200 pt-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <h4 className="text-sm font-semibold text-slate-800">Gêneros personalizados</h4>
-                        <p className="mt-1 text-xs text-slate-500">Gerencie ou remova gêneros criados por você.</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowGenreManager((prev) => !prev)}
-                        className="btn-secondary rounded-full px-3 py-1.5 text-xs"
-                      >
-                        {showGenreManager ? 'Ocultar' : 'Mostrar'}
-                      </button>
-                    </div>
-
-                    {showGenreManager && (
-                      <div className="mt-3 rounded-xl border border-red-200 bg-red-50/60 p-3">
-                        <p className="text-xs text-red-700">
-                          Ao excluir um gênero, as transações dele são movidas automaticamente para &quot;Outros&quot;.
-                        </p>
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {customGenres.map((genre) => (
-                            <button
-                              key={genre}
-                              type="button"
-                              onClick={() => handleDeleteGenre(genre)}
-                              disabled={saving}
-                              className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                              Excluir {getCategoryLabel(genre)}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </form>
-            </div>
+            <TransactionFormCard
+              formData={formData}
+              setFormData={setFormData}
+              customCategory={customCategory}
+              setCustomCategory={setCustomCategory}
+              editingTransaction={editingTransaction}
+              formError={formError}
+              saving={saving}
+              customGenres={customGenres}
+              customGenresByType={customGenresByType}
+              showGenreManager={showGenreManager}
+              onSubmit={handleSubmit}
+              onCancel={() => {
+                setShowForm(false)
+                setEditingTransaction(null)
+              }}
+              onTypeChange={handleTypeChange}
+              onToggleGenreManager={() => setShowGenreManager((previous) => !previous)}
+              onRequestDeleteGenre={handleDeleteGenre}
+            />
           )}
 
           <TransactionsFiltersCard
             filterType={filterType}
-            setFilterType={setFilterType}
+            setFilterType={handleFilterTypeChange}
             filterPeriod={filterPeriod}
             setFilterPeriod={setFilterPeriod}
             filterYear={filterYear}
-            setFilterYear={setFilterYear}
+            setFilterYear={handleFilterYearChange}
             filterMonth={filterMonth}
             setFilterMonth={setFilterMonth}
             filterCategory={filterCategory}

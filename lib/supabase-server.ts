@@ -11,6 +11,17 @@ export function getSupabaseServerClient(): SupabaseClient | null {
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
 
   if (!url || !serviceRoleKey) {
+    if (process.env.NODE_ENV === 'production') {
+      const missingVariables = [
+        !url && 'SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL)',
+        !serviceRoleKey && 'SUPABASE_SERVICE_ROLE_KEY'
+      ].filter(Boolean)
+
+      const message = `Supabase configuration is missing: ${missingVariables.join(', ')}`
+      console.error(message)
+      throw new Error(message)
+    }
+
     cachedClient = null
     return null
   }

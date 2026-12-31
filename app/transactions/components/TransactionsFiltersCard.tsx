@@ -39,14 +39,34 @@ export function TransactionsFiltersCard({
   genreOptions,
   clearFilters
 }: TransactionsFiltersCardProps) {
-  return (
-    <div className="panel-card mb-6 p-5">
-      <div className="mb-4">
-        <h3 className="text-lg font-semibold text-slate-900">Filtros da Lista</h3>
-        <p className="mt-1 text-sm text-slate-600">Filtre por período, ano, mês e gênero no mesmo padrão do dashboard.</p>
-      </div>
+  const activeFilterCount = [
+    filterType !== 'all',
+    filterPeriod !== 'all',
+    filterPeriod !== 'all' && filterYear !== 'all',
+    filterPeriod === 'monthly' && filterMonth !== 'all',
+    filterCategory !== 'all'
+  ].filter(Boolean).length
 
-      <div className="grid gap-4 lg:grid-cols-6">
+  return (
+    <details className="panel-card mb-6 p-4 sm:p-5">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-600 [&::-webkit-details-marker]:hidden">
+        <span>
+          <span className="block text-base font-semibold text-slate-900 sm:text-lg">Filtros da Lista</span>
+          <span className="mt-1 block text-xs text-slate-600 sm:text-sm">
+            Filtre transações por tipo, período e gênero.
+          </span>
+        </span>
+        <span className="flex flex-none items-center gap-2 text-sm font-semibold text-cyan-700">
+          {activeFilterCount > 0 && (
+            <span className="rounded-full bg-cyan-50 px-2.5 py-1 text-xs">
+              {activeFilterCount} ativo{activeFilterCount === 1 ? '' : 's'}
+            </span>
+          )}
+          <span aria-hidden="true">⌄</span>
+        </span>
+      </summary>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
         <div>
           <label className="block text-sm font-semibold text-slate-700">Tipo</label>
           <select
@@ -142,6 +162,6 @@ export function TransactionsFiltersCard({
           </button>
         </div>
       </div>
-    </div>
+    </details>
   )
 }

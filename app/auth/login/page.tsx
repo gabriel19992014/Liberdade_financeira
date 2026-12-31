@@ -122,7 +122,6 @@ function LoginPageContent() {
           </div>
         </form>
 
-        <p className="mt-6 text-center text-xs text-slate-500">Seu acesso e protegido por token JWT.</p>
       </section>
     </main>
   )

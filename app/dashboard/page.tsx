@@ -7,6 +7,7 @@ import { AppNav } from '@/components/AppNav'
 import { ReportSummaryCards } from '@/app/dashboard/components/ReportSummaryCards'
 import type { ReportPayload as Report } from '@/lib/types/finance'
 import { authFetch } from '@/services/api-client'
+import { generateReportPdf } from '@/lib/utils/report-pdf'
 import { formatCurrencyBRL, monthLabelPtBR } from '@/lib/utils/formatters'
 import { formatDateBR } from '@/lib/utils/dates'
 import { getCategoryLabel, getClassificationLabel, getTransactionTypeLabel } from '@/lib/utils/transaction-labels'
@@ -112,181 +113,15 @@ export default function DashboardPage() {
         return
       }
 
-      const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
-        import('jspdf'),
-        import('jspdf-autotable')
-      ])
-
-      const doc = new jsPDF({ unit: 'mm', format: 'a4' })
-
-      const hexToRgb = (hex: string): [number, number, number] => {
-        const value = hex.replace('#', '')
-        const parsed = Number.parseInt(value, 16)
-        return [(parsed >> 16) & 255, (parsed >> 8) & 255, parsed & 255]
-      }
-
-      const drawBarChart = (
-        title: string,
-        items: Array<{ label: string; value: number; color: string }>,
-        startY: number
-      ): number => {
-        const chartLeft = 14
-        const labelWidth = 44
-        const valueWidth = 34
-        const barWidth = 95
-        const rowHeight = 8
-
-        doc.setFontSize(12)
-        doc.text(title, chartLeft, startY)
-
-        const maxValue = Math.max(1, ...items.map((item) => Math.abs(item.value)))
-        let currentY = startY + 7
-
-        items.forEach((item) => {
-          const width = (Math.abs(item.value) / maxValue) * barWidth
-          const [r, g, b] = hexToRgb(item.color)
-
-          doc.setFontSize(9)
-          doc.setTextColor(31, 41, 55)
-          doc.text(item.label, chartLeft, currentY + 5)
-
-          doc.setFillColor(241, 245, 249)
-          doc.roundedRect(chartLeft + labelWidth, currentY + 1, barWidth, 4.5, 1, 1, 'F')
-
-          if (width > 0) {
-            doc.setFillColor(r, g, b)
-            doc.roundedRect(chartLeft + labelWidth, currentY + 1, width, 4.5, 1, 1, 'F')
-          }
-
-          doc.setTextColor(17, 24, 39)
-          doc.text(formatCurrencyBRL(item.value), chartLeft + labelWidth + barWidth + 4, currentY + 5)
-
-          currentY += rowHeight
-        })
-
-        return currentY + 2
-      }
-
-      const drawPdfBrand = () => {
-        doc.setFillColor(15, 23, 42)
-        doc.roundedRect(14, 9, 14, 14, 2.5, 2.5, 'F')
-
-        doc.setFillColor(6, 182, 212)
-        doc.roundedRect(18, 17, 1.8, 4.5, 0.8, 0.8, 'F')
-        doc.roundedRect(21.2, 15, 1.8, 6.5, 0.8, 0.8, 'F')
-        doc.roundedRect(24.4, 13, 1.8, 8.5, 0.8, 0.8, 'F')
-
-        doc.setDrawColor(34, 197, 94)
-        doc.setLineWidth(0.8)
-        doc.line(16.7, 16, 22.3, 12.7)
-        doc.line(22.3, 12.7, 25.8, 12.9)
-
-        doc.setFontSize(11)
-        doc.setTextColor(14, 116, 144)
-        doc.text('Liberdade Financeira', 31, 15)
-        doc.setFontSize(9)
-        doc.setTextColor(100, 116, 139)
-        doc.text('Relatório gerencial', 31, 20)
-      }
-
-      const periodLabel =
-        period === 'monthly'
-          ? `Mensal - ${monthLabelPtBR(month)}/${year}`
-          : period === 'annual'
-            ? `Anual - ${year}`
-            : 'Todo período'
-
-      const genreLabel = genre ? getCategoryLabel(genre) : 'Todos os gêneros'
-
-      drawPdfBrand()
-
-      doc.setFontSize(18)
-      doc.setTextColor(15, 23, 42)
-      doc.text('Relatório Financeiro', 14, 31)
-
-      doc.setFontSize(11)
-      doc.text(`Período: ${periodLabel}`, 14, 39)
-      doc.text(`Gênero: ${genreLabel}`, 14, 45)
-      doc.text(`Gerado em: ${new Date().toLocaleString('pt-BR')}`, 14, 51)
-
-      autoTable(doc, {
-        startY: 57,
-        head: [['Resumo', 'Valor']],
-        body: [
-          ['Receitas', formatCurrencyBRL(latestReport.income)],
-          ['Despesas', formatCurrencyBRL(-latestReport.expenses)],
-          ['Poupança', formatCurrencyBRL(Math.abs(latestReport.savings))],
-          ['Saldo', formatCurrencyBRL(latestReport.balance)],
-          ['Total de transações', String(latestReport.transactionCount)]
-        ],
-        styles: { fontSize: 10 }
+      await generateReportPdf({
+        report: latestReport,
+        period,
+        year,
+        month,
+        genre,
+        reportType,
+        showSavings
       })
-
-      const summaryEndY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 57
-
-      const allClassificationItems = [
-        { key: 'ativo', label: 'Ativo', value: latestReport.classificationTotals.ativo, color: '#22c55e' },
-        { key: 'passivo', label: 'Passivo', value: latestReport.classificationTotals.passivo, color: '#ef4444' },
-        { key: 'cartaoCredito', label: 'Cartão de Crédito', value: latestReport.classificationTotals.cartaoCredito, color: '#3b82f6' },
-        { key: 'outros', label: 'Outros', value: latestReport.classificationTotals.outros, color: '#8b5cf6' },
-        { key: 'poupanca', label: 'Poupança', value: latestReport.classificationTotals.poupanca, color: '#f59e0b' }
-      ]
-
-      const classificationItems = showSavings
-        ? allClassificationItems
-        : allClassificationItems.filter((item) => item.key !== 'poupanca')
-
-      const genreEntries = Object.entries(latestReport.genreTotals).sort((a, b) => b[1] - a[1])
-      const genreItems = genreEntries.reduce((acc: Array<{ label: string; value: number; color: string }>, [genreKey, amount], index) => {
-        const colors = ['#3b82f6', '#22c55e', '#ef4444', '#f59e0b', '#8b5cf6', '#0ea5e9', '#14b8a6', '#f97316']
-        if (index < 5) {
-          acc.push({
-            label: getCategoryLabel(genreKey),
-            value: amount,
-            color: colors[index % colors.length]
-          })
-          return acc
-        }
-
-        const otherItem = acc.find((item) => item.label === 'Outros gêneros')
-        if (otherItem) {
-          otherItem.value += amount
-        } else {
-          acc.push({ label: 'Outros gêneros', value: amount, color: '#a855f7' })
-        }
-        return acc
-      }, [])
-
-      let chartEndY = summaryEndY + 8
-
-      if (reportType === 'withChart') {
-        chartEndY = drawBarChart('Gráfico de Classificação', classificationItems, summaryEndY + 8)
-        chartEndY = drawBarChart('Gráfico de Gênero', genreItems, chartEndY + 2)
-      }
-
-      const transactionsStartY = reportType === 'withChart' ? chartEndY + 2 : summaryEndY + 8
-
-      autoTable(doc, {
-        startY: transactionsStartY,
-        head: [['Data', 'Tipo', 'Classificação', 'Gênero', 'Descrição', 'Valor']],
-        body: latestReport.transactions.map((transaction) => [
-          formatDateBR(transaction.date),
-          getTransactionTypeLabel(transaction.type),
-          transaction.type === 'savings' ? 'Passivo' : getClassificationLabel(transaction.classification),
-          getCategoryLabel(transaction.category),
-          transaction.description || '-',
-          formatCurrencyBRL(Number(transaction.amount))
-        ]),
-        styles: { fontSize: 9 },
-        headStyles: { fillColor: [14, 116, 144] },
-        columnStyles: {
-          4: { cellWidth: 48 },
-          5: { halign: 'right' }
-        }
-      })
-
-      const filePeriod = period === 'monthly' ? `${year}-${month}` : period === 'annual' ? year : 'geral'
-      doc.save(`relatorio-financeiro-${filePeriod}.pdf`)
     } catch (error) {
       console.error('Erro ao gerar PDF:', error)
       setReportError('Não foi possível gerar o PDF do relatório.')
@@ -510,8 +345,18 @@ export default function DashboardPage() {
               </button>
             </div>
 
-            <div className="panel-card mt-6 p-5">
-              <div className="grid gap-4 lg:grid-cols-6">
+            <details className="panel-card mt-6 p-4 sm:p-5">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-600 [&::-webkit-details-marker]:hidden">
+                <span>
+                  <span className="block text-base font-semibold text-slate-900 sm:text-lg">Filtros do Relatório</span>
+                  <span className="mt-1 block text-xs text-slate-600 sm:text-sm">
+                    Ajuste o período, gênero e visualização.
+                  </span>
+                </span>
+                <span aria-hidden="true" className="flex-none text-sm font-semibold text-cyan-700">⌄</span>
+              </summary>
+
+              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
                 <div>
                   <label className="block text-sm font-semibold text-slate-700">Período</label>
                   <select
@@ -614,7 +459,7 @@ export default function DashboardPage() {
                   </>
                 )}
               </div>
-            </div>
+            </details>
 
             {reportError && (
               <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">

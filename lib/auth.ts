@@ -334,28 +334,17 @@ export async function saveTransactionsByUserId(userId: string, transactions: Tra
 
   if (supabase) {
     if (!isUuid(userId)) {
-      return
+      throw new Error('ID de usuário inválido ao salvar transações')
     }
 
-    const { error: deleteError } = await supabase
-      .from('transactions')
-      .delete()
-      .eq('user_id', userId)
+    const payload = transactions.map((transaction) => mapTransactionToDbPayload(userId, transaction))
+    const { error } = await supabase.rpc('replace_user_transactions', {
+      p_user_id: userId,
+      p_transactions: payload
+    })
 
-    if (deleteError) {
-      throw new Error(`Falha ao limpar transacoes: ${deleteError.message}`)
-    }
-
-    if (transactions.length > 0) {
-      const payload = transactions.map((transaction) => mapTransactionToDbPayload(userId, transaction))
-
-      const { error: insertError } = await supabase
-        .from('transactions')
-        .insert(payload)
-
-      if (insertError) {
-        throw new Error(`Falha ao salvar transacoes: ${insertError.message}`)
-      }
+    if (error) {
+      throw new Error(`Falha ao salvar transações: ${error.message}`)
     }
 
     return
